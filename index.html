@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-<title>Hopeless Sticker | Sticker Guide</title>
+<title>Hopeless Sticker | MINI Kanto Sticker Guide</title>
 
 <style>
 * {
@@ -33,10 +33,38 @@ main {
   margin: 0;
 }
 
+/* MINI + STICKER GUIDE */
+
+.guide-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  margin-top: 12px;
+}
+
+.mini-label {
+  font-family: "Arial Black", "Trebuchet MS", sans-serif;
+  font-size: 27px;
+  font-weight: 900;
+  letter-spacing: -1.5px;
+  color: #d62828;
+  line-height: 1;
+}
+
 .subtitle {
   font-size: 13px;
   letter-spacing: 5px;
   color: #888;
+  margin: 0;
+}
+
+/* COLLECTION NAME */
+
+.collection-title {
+  font-size: 25px;
+  font-weight: 800;
+  letter-spacing: 4px;
   margin: 12px 0 45px;
 }
 
@@ -233,6 +261,19 @@ main {
     font-size: 25px;
   }
 
+  .mini-label {
+    font-size: 24px;
+  }
+
+  .subtitle {
+    font-size: 11px;
+    letter-spacing: 4px;
+  }
+
+  .collection-title {
+    font-size: 23px;
+  }
+
   .search-box input {
     font-size: 14px;
     padding: 15px;
@@ -249,10 +290,16 @@ main {
 <main>
 
 <h1 class="brand">HOPELESS STICKER</h1>
-<p class="subtitle">STICKER GUIDE</p>
+
+<div class="guide-row">
+  <span class="mini-label">MINI</span>
+  <p class="subtitle">STICKER GUIDE</p>
+</div>
+
+<h2 class="collection-title">KANTO</h2>
 
 <p class="instruction">
-Search your Pokémon by name or Pokédex number.
+Search your Kanto Pokémon by name or Pokédex number.
 </p>
 
 <div class="search-area">
