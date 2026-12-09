@@ -328,39 +328,147 @@ const input = document.getElementById("searchInput");
 const suggestions = document.getElementById("suggestions");
 const result = document.getElementById("result");
 
-// Guarda las imágenes que ya se han precargado.
+// CONFIGURACIÓN DE PRECARGA
+const MAX_CONCURRENT = 10;
+const DOWNLOAD_INTERVAL = 50;
+
+// Control de imágenes
 const imageCache = new Map();
+const imageQueue = [];
+const queuedImages = new Set();
+const activeImages = new Set();
 
-function preloadImage(url) {
-  if (!url || imageCache.has(url)) return;
+let activeDownloads = 0;
+let queueTimer = null;
+let lastDownloadStart = 0;
 
-  const image = new Image();
+// Agrega una imagen a la cola de descarga.
+function enqueueImage(url, priority = false) {
+  if (!url) return;
 
-  imageCache.set(url, image);
-  image.src = url;
-}
-
-function preloadPokemonImages(list) {
-  let index = 0;
-  const batchSize = 8;
-
-  function loadNextBatch() {
-    const batch = list.slice(index, index + batchSize);
-
-    batch.forEach(pokemon => {
-      if (pokemon.image) {
-        preloadImage(pokemon.image);
-      }
-    });
-
-    index += batchSize;
-
-    if (index < list.length) {
-      setTimeout(loadNextBatch, 100);
-    }
+  if (imageCache.has(url) || activeImages.has(url)) {
+    return;
   }
 
-  loadNextBatch();
+  if (queuedImages.has(url)) {
+    if (priority) {
+      const index = imageQueue.indexOf(url);
+
+      if (index > -1) {
+        imageQueue.splice(index, 1);
+        imageQueue.unshift(url);
+      }
+    }
+
+    return;
+  }
+
+  queuedImages.add(url);
+
+  if (priority) {
+    imageQueue.unshift(url);
+  } else {
+    imageQueue.push(url);
+  }
+
+  processImageQueue();
+}
+
+// Prioriza las imágenes de los resultados de búsqueda.
+function prioritizePokemonImages(list) {
+  list.slice(0, 5).forEach(pokemon => {
+    if (pokemon.image) {
+      enqueueImage(pokemon.image, true);
+    }
+  });
+}
+
+// Inicia las descargas respetando el límite y el intervalo.
+function processImageQueue() {
+  if (queueTimer !== null) return;
+
+  if (activeDownloads >= MAX_CONCURRENT) return;
+
+  if (!imageQueue.length) return;
+
+  const elapsed = Date.now() - lastDownloadStart;
+  const delay = Math.max(0, DOWNLOAD_INTERVAL - elapsed);
+
+  queueTimer = setTimeout(() => {
+    queueTimer = null;
+
+    if (activeDownloads >= MAX_CONCURRENT) return;
+    if (!imageQueue.length) return;
+
+    const url = imageQueue.shift();
+    queuedImages.delete(url);
+
+    if (imageCache.has(url) || activeImages.has(url)) {
+      processImageQueue();
+      return;
+    }
+
+    startImageDownload(url);
+    processImageQueue();
+
+  }, delay);
+}
+
+// Descarga y decodifica una imagen.
+function startImageDownload(url) {
+  const image = new Image();
+
+  activeDownloads++;
+  activeImages.add(url);
+  lastDownloadStart = Date.now();
+
+  imageCache.set(url, image);
+
+  function finishDownload() {
+    activeDownloads--;
+    activeImages.delete(url);
+
+    processImageQueue();
+  }
+
+  image.onload = async () => {
+    try {
+      if (image.decode) {
+        await image.decode();
+      }
+    } catch (error) {
+      // La imagen puede estar disponible aunque decode falle.
+    }
+
+    finishDownload();
+  };
+
+  image.onerror = () => {
+    imageCache.delete(url);
+    finishDownload();
+  };
+
+  image.src = url;
+
+  // Atiende imágenes que ya estaban en la caché del navegador.
+  if (image.complete) {
+    if (image.naturalWidth > 0) {
+      Promise.resolve(
+        image.decode ? image.decode().catch(() => {}) : null
+      ).then(finishDownload);
+    } else {
+      finishDownload();
+    }
+  }
+}
+
+// Precarga progresivamente todo el catálogo.
+function preloadPokemonImages(list) {
+  list.forEach(pokemon => {
+    if (pokemon.image) {
+      enqueueImage(pokemon.image);
+    }
+  });
 }
 
 function normalizeNumber(value) {
@@ -420,36 +528,42 @@ function showSuggestions(matches) {
     return;
   }
 
-  matches
-    .sort((a, b) => Number(a.number) - Number(b.number))
-    .slice(0, 5)
-    .forEach(pokemon => {
-      const button = document.createElement("button");
-      button.type = "button";
-      button.className = "suggestion";
+  const sortedMatches = [...matches].sort(
+    (a, b) => Number(a.number) - Number(b.number)
+  );
 
-      button.innerHTML = `
-        <span class="suggestion-image">
-          ${pokemon.image
-            ? `<img src="${escapeHTML(pokemon.image)}" alt="">`
-            : ""}
-        </span>
+  const visibleMatches = sortedMatches.slice(0, 5);
 
-        <span class="suggestion-name">
-          ${escapeHTML(pokemon.name)}
-        </span>
+  // Da prioridad a las imágenes visibles.
+  prioritizePokemonImages(visibleMatches);
 
-        <small>#${escapeHTML(pokemon.number)}</small>
-      `;
+  visibleMatches.forEach(pokemon => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "suggestion";
 
-      button.addEventListener("click", () => {
-        input.value = pokemon.name;
-        suggestions.style.display = "none";
-        showPokemon(pokemon);
-      });
+    button.innerHTML = `
+      <span class="suggestion-image">
+        ${pokemon.image
+          ? `<img src="${escapeHTML(pokemon.image)}" alt="">`
+          : ""}
+      </span>
 
-      suggestions.appendChild(button);
+      <span class="suggestion-name">
+        ${escapeHTML(pokemon.name)}
+      </span>
+
+      <small>#${escapeHTML(pokemon.number)}</small>
+    `;
+
+    button.addEventListener("click", () => {
+      input.value = pokemon.name;
+      suggestions.style.display = "none";
+      showPokemon(pokemon);
     });
+
+    suggestions.appendChild(button);
+  });
 
   suggestions.style.display = "block";
 }
@@ -477,6 +591,9 @@ function showPokemon(pokemon) {
         onerror="this.outerHTML='<div class=&quot;image-placeholder&quot;>Image not added yet</div>'"
       >
     `;
+
+    // Prioriza también la imagen del Pokémon seleccionado.
+    enqueueImage(pokemon.image, true);
   }
 
   let dimensionsHTML = `
@@ -523,21 +640,25 @@ function showPokemon(pokemon) {
     </div>
   `;
 
-  // Reutiliza la imagen precargada cuando está disponible.
-  if (pokemon.image && imageCache.has(pokemon.image)) {
-    const cachedImage = imageCache.get(pokemon.image);
+  const cachedImage = imageCache.get(pokemon.image);
 
-    if (cachedImage.complete && cachedImage.naturalWidth > 0) {
-      const displayedImage = result.querySelector(".pokemon-card img");
-      if (displayedImage) {
-        displayedImage.src = cachedImage.src;
-      }
+  if (
+    pokemon.image &&
+    cachedImage &&
+    cachedImage.complete &&
+    cachedImage.naturalWidth > 0
+  ) {
+    const displayedImage = result.querySelector(".pokemon-card img");
+
+    if (displayedImage) {
+      displayedImage.src = cachedImage.src;
     }
   }
 }
 
 input.addEventListener("input", () => {
   const matches = findMatches(input.value);
+
   showSuggestions(matches);
 
   result.innerHTML = "";
@@ -547,6 +668,7 @@ document.getElementById("searchForm").addEventListener("submit", event => {
   event.preventDefault();
 
   const matches = findMatches(input.value);
+
   suggestions.style.display = "none";
 
   if (!matches.length) {
@@ -569,19 +691,23 @@ document.addEventListener("click", event => {
   }
 });
 
+// Carga el catálogo y comienza la precarga.
 fetch("pokemon.json")
   .then(response => {
-    if (!response.ok) throw new Error("Catalog not found");
+    if (!response.ok) {
+      throw new Error("Catalog not found");
+    }
+
     return response.json();
   })
   .then(data => {
     pokemonList = data;
 
-    // Comienza a precargar las imágenes en segundo plano.
     preloadPokemonImages(pokemonList);
   })
   .catch(error => {
     console.error("Could not load Pokémon catalog:", error);
+
     result.innerHTML =
       '<p class="message">Could not load the Pokémon catalog.</p>';
   });
