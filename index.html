@@ -33,8 +33,6 @@ main {
   margin: 0;
 }
 
-/* MINI + STICKER GUIDE */
-
 .guide-row {
   display: flex;
   align-items: center;
@@ -59,8 +57,6 @@ main {
   margin: 0;
   line-height: 1;
 }
-
-/* COLLECTION NAME */
 
 .collection-title {
   font-size: 32px;
@@ -332,6 +328,41 @@ const input = document.getElementById("searchInput");
 const suggestions = document.getElementById("suggestions");
 const result = document.getElementById("result");
 
+// Guarda las imágenes que ya se han precargado.
+const imageCache = new Map();
+
+function preloadImage(url) {
+  if (!url || imageCache.has(url)) return;
+
+  const image = new Image();
+
+  imageCache.set(url, image);
+  image.src = url;
+}
+
+function preloadPokemonImages(list) {
+  let index = 0;
+  const batchSize = 8;
+
+  function loadNextBatch() {
+    const batch = list.slice(index, index + batchSize);
+
+    batch.forEach(pokemon => {
+      if (pokemon.image) {
+        preloadImage(pokemon.image);
+      }
+    });
+
+    index += batchSize;
+
+    if (index < list.length) {
+      setTimeout(loadNextBatch, 100);
+    }
+  }
+
+  loadNextBatch();
+}
+
 function normalizeNumber(value) {
   return value.replace(/^0+/, "") || "0";
 }
@@ -491,6 +522,18 @@ function showPokemon(pokemon) {
 
     </div>
   `;
+
+  // Reutiliza la imagen precargada cuando está disponible.
+  if (pokemon.image && imageCache.has(pokemon.image)) {
+    const cachedImage = imageCache.get(pokemon.image);
+
+    if (cachedImage.complete && cachedImage.naturalWidth > 0) {
+      const displayedImage = result.querySelector(".pokemon-card img");
+      if (displayedImage) {
+        displayedImage.src = cachedImage.src;
+      }
+    }
+  }
 }
 
 input.addEventListener("input", () => {
@@ -533,6 +576,9 @@ fetch("pokemon.json")
   })
   .then(data => {
     pokemonList = data;
+
+    // Comienza a precargar las imágenes en segundo plano.
+    preloadPokemonImages(pokemonList);
   })
   .catch(error => {
     console.error("Could not load Pokémon catalog:", error);
